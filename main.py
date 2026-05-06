@@ -5,19 +5,17 @@ import base64
 import os
 
 # ─────────────────────────────────────────────────────────────
-# ROBFLOW CONFIG
+# ROBOFLOW CONFIG
 # ─────────────────────────────────────────────────────────────
 
 ROBOFLOW_API_KEY = os.environ.get("ROBOFLOW_API_KEY")
+if not ROBOFLOW_API_KEY:
+    raise ValueError("ROBOFLOW_API_KEY environment variable is missing.")
 
 ROBOFLOW_MODEL = "sugarcane-aht9u"
 ROBOFLOW_VERSION = "1"
 
-ROBOFLOW_URL = (
-    f"https://classify.roboflow.com/"
-    f"{ROBOFLOW_MODEL}/{ROBOFLOW_VERSION}"
-)
-
+ROBOFLOW_URL = f"https://classify.roboflow.com/{ROBOFLOW_MODEL}/{ROBOFLOW_VERSION}"
 CONFIDENCE_THRESHOLD = 0.75
 
 # ─────────────────────────────────────────────────────────────
@@ -213,17 +211,7 @@ async def predict(file: UploadFile = File(...)):
     # ─────────────────────────────────────────────────────────
 
     data = response.json()
-
-    # Example response:
-    #
-    # {
-    #   "top": "Rust",
-    #   "confidence": 0.92,
-    #   "predictions": {
-    #       "Rust": 0.92,
-    #       "Healthy": 0.04
-    #   }
-    # }
+    print("ROBOFLOW RESPONSE:", data)
 
     if "top" not in data:
         raise HTTPException(
@@ -244,16 +232,22 @@ async def predict(file: UploadFile = File(...)):
 
         predictions = data["predictions"]
 
-        for cls, value in predictions.items():
+        # Case 1: predictions = { "Rust": 0.92 }
+        if isinstance(predictions, dict):
 
-            try:
-                all_probs[cls] = round(float(value), 4)
+            for cls, value in predictions.items():
 
-            except:
-                pass
+                try:
+                    # Sometimes Roboflow returns: {"confidence": 0.9}
+                    if isinstance(value, dict):
+                        value = value.get("confidence", 0)
 
-    # fallback
+                    all_probs[cls] = round(float(value), 4)
 
+                except Exception:
+                    pass
+
+    # Fallback if all_probs is still empty
     if not all_probs:
         all_probs[top_class] = round(confidence, 4)
 
@@ -293,18 +287,11 @@ async def predict(file: UploadFile = File(...)):
     # ─────────────────────────────────────────────────────────
 
     return {
-
         "valid": True,
-
         "disease": top_class,
-
         "confidence": round(confidence, 4),
-
         "status": treatment["status"],
-
         "message": treatment["message"],
-
         "steps": treatment["steps"],
-
         "all_probs": all_probs
     }
