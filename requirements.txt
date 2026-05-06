@@ -1,7 +1,4 @@
 fastapi
 uvicorn
-torch
-torchvision
-timm
-pillow
+httpx
 python-multipart
